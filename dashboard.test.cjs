@@ -40,6 +40,8 @@ function setupEnv(fetchMock) {
   const timeouts = new Map();
   let tId = 1, intervalCb = null, calls = [];
   const fetch = (url, opts = {}) => {
+    // The Wi-Fi card polls on its own; keep it out of the machine mocks and call log.
+    if (url === '/wifi') return Promise.resolve({ ok: true, json: async () => ({ state: 'idle', networks: [] }) });
     calls.push({ url, opts });
     return fetchMock ? fetchMock(url, opts, calls.length) : Promise.resolve({ ok: true, json: async () => STATUS, text: async () => 'OK' });
   };
@@ -49,7 +51,7 @@ function setupEnv(fetchMock) {
     clearTimeout: id => timeouts.delete(id),
     setInterval: fn => (intervalCb = fn, 1),
     clearInterval: () => {},
-    AbortController, Number, Math, parseFloat, isNaN, encodeURIComponent, Promise, Error, console
+    AbortController, URLSearchParams, Number, Math, parseFloat, isNaN, encodeURIComponent, Promise, Error, console
   });
   vm.runInContext(js, ctx);
   return { els, doc, ctx, calls, timeouts, poll: () => intervalCb(), flush: () => new Promise(r => setImmediate(r)) };
@@ -142,6 +144,45 @@ describe('Dashboard Web UI & Polling Regression Suite', () => {
     env.els.step2SPInput.value = '215'; testCall(() => env.ctx.setStep2SP(env.els.step2ApplyBtn), '/step2setpoint?value=215');
     env.els.rpmInput.value = '25.5'; testCall(() => env.ctx.setRPM(env.els.rpmApplyBtn), '/rpm?value=25.5');
     testCall(() => env.ctx.resetFault(), '/resetfault');
+  });
+
+  it('every machine and Wi-Fi command carries the X-Mountoya header the firmware requires', async () => {
+    const env = setupEnv();
+    await env.flush();
+    env.calls.length = 0;
+    for (const fn of ['toggleStep1', 'toggleStep2', 'toggleStep3', 'toggleCutter', 'resetFault', 'stopAll', 'scanWifi']) env.ctx[fn]();
+    env.els.rpmInput.value = '20';
+    env.ctx.setRPM(env.els.rpmApplyBtn);
+    env.els.wifiSsid.value = 'shop';
+    env.ctx.connectWifi(env.els.wifiConnectBtn);
+    assert.equal(env.calls.length, 9);
+    for (const { url, opts } of env.calls) assert.equal(opts.headers?.['X-Mountoya'], '1', url);
+  });
+
+  it('refused or unanswered commands are reported; a later success clears only that report', async () => {
+    let reply = () => Promise.resolve({ ok: false, text: async () => 'Cannot reset: temperature out of range' });
+    const env = setupEnv(url => url === '/status' ? Promise.resolve({ ok: true, json: async () => STATUS }) : reply());
+    await env.flush();
+    const msg = env.els.stopStatusText;
+    env.ctx.resetFault(); await env.flush();
+    assert.equal(msg.innerText, 'Cannot reset: temperature out of range');
+    assert.equal(msg.className, 'stop-status warn');
+    env.poll(); await env.flush();
+    assert.match(msg.innerText, /Cannot reset/, 'polling must not hide the refusal');
+
+    reply = () => Promise.reject(new Error('offline'));
+    env.ctx.toggleStep2(); await env.flush();
+    assert.match(msg.innerText, /No response/);
+    reply = () => Promise.resolve({ ok: true });
+    env.ctx.toggleStep2(); await env.flush();
+    assert.equal(msg.innerText, '');
+    assert.equal(msg.className, 'stop-status');
+
+    reply = () => Promise.resolve({ ok: false });
+    env.ctx.stopAll(); await env.flush();
+    reply = () => Promise.resolve({ ok: true });
+    env.ctx.toggleStep3(); await env.flush();
+    assert.match(msg.innerText, /STOP UNCONFIRMED/, 'a successful command must not clear a Stop All warning');
   });
 
   it('fault display retained on disconnect', async () => {

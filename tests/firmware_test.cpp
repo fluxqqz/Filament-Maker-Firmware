@@ -486,6 +486,21 @@ void testStepper2Controls() {
   thermalFault = false;
 }
 
+void testThermistorReadout() {
+  stabilityCount = 0; stabilityNext = 0;
+  for (int i = 0; i < STABILITY_WINDOW_S - 1; ++i)
+    assert(pushStabilitySample(200.0f + (i % 2) * 0.4f) == -1); // Still collecting
+  assert(fabs(pushStabilitySample(200.0f) - 0.4f) < 1e-4);
+  assert(fabs(pushStabilitySample(203.0f) - 3.0f) < 1e-4);      // Oldest sample rolled out, new swing seen
+  assert(pushStabilitySample(-100) == -1 && stabilityCount == 0); // Sensor error restarts the window
+
+  currentAdc = 2048; tempSpan = -1;
+  assert(std::string(buildStatus().c_str()).find("\"adc\":2048.0,\"res\":10005,\"span\":null,") != std::string::npos);
+  currentAdc = 4090; tempSpan = 0.25f;
+  assert(std::string(buildStatus().c_str()).find("\"adc\":4090.0,\"res\":null,\"span\":0.25,") != std::string::npos);
+  currentAdc = 0; tempSpan = -1;
+}
+
 int adcForTemp(float c) { // Inverse of readTempC().
   float r = NOMINAL_RESISTANCE * exp(BETA_COEFFICIENT * (1.0 / (c + 273.15) - 1.0 / (NOMINAL_TEMPERATURE + 273.15)));
   return (int)lround(4095.0 * r / (SERIES_RESISTOR + r));
@@ -593,8 +608,50 @@ void testEncoderOneMovePerClick() {
   uiMode = UI_STATUS;
 }
 
+void testWebLoginAndCommandGuard() {
+  auto reaches = [](const char* uri) {
+    server.requestUri = uri;
+    server.responseCode = 0;
+    bool reached = false;
+    server.middleware(server, [&]() { reached = true; return true; });
+    return reached;
+  };
+  server.headers.clear();
+  server.loginUser = server.loginPass = "";
+  assert(!reaches("/") && server.responseCode == 401);
+  assert(!reaches("/update") && server.responseCode == 401); // OTA needs the login too.
+  server.loginUser = WEB_USERNAME;
+  server.loginPass = "wrong";
+  assert(!reaches("/status") && server.responseCode == 401);
+  server.loginPass = WEB_PASSWORD;
+  assert(reaches("/") && reaches("/status") && reaches("/wifi") && reaches("/update") && reaches("/ota/upload"));
+  // A link or <img> from another site reuses the cached login but cannot add the header.
+  assert(!reaches("/step1") && server.responseCode == 403);
+  assert(!reaches("/wifi/connect") && server.responseCode == 403);
+  server.headers["X-Mountoya"] = "1";
+  assert(reaches("/step1") && reaches("/stopall") && reaches("/wifi/connect"));
+  server.headers["Origin"] = "http://attacker.example";
+  assert(!reaches("/step1") && server.responseCode == 403);
+  assert(!reaches("/ota/upload") && server.responseCode == 403);
+  server.headers["Origin"] = "http://filament-maker.local";
+  assert(reaches("/ota/upload") && reaches("/step1"));
+  server.headers.clear();
+  server.loginUser = server.loginPass = "";
+
+  // A refused stage start says why instead of answering OK.
+  thermalFault = true;
+  server.arguments["state"] = "on";
+  server.routes.at("/step1")();
+  assert(server.responseCode == 400 && currentStep != 1 && !heaterEnabled);
+  server.routes.at("/step2")();
+  assert(server.responseCode == 400 && currentStep != 2 && !heaterEnabled);
+  server.arguments.clear();
+  thermalFault = false;
+}
+
 int main() {
   setup();
+  testWebLoginAndCommandGuard();
   testRuntimeAndStatus();
   testMainScreenWifi();
   testControlMenuScrollingAndActions();
@@ -608,5 +665,6 @@ int main() {
   testRunawayWatchdog();
   testEncoderOneMovePerClick();
   testStage2AutoPull();
-  std::cout << "Firmware checks passed: runtime, LCD, live Wi-Fi/SSID scrolling, scrolling menu, inactivity, password editor, scan, connect, persistence, cancel, web Wi-Fi, faults, stops, stepper 2, runaway watchdog, encoder, stage 2 auto-pull\n";
+  testThermistorReadout();
+  std::cout << "Firmware checks passed: runtime, LCD, live Wi-Fi/SSID scrolling, scrolling menu, inactivity, password editor, scan, connect, persistence, cancel, web Wi-Fi, faults, stops, stepper 2, runaway watchdog, encoder, stage 2 auto-pull, thermistor readout, web login\n";
 }

@@ -467,6 +467,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--navy-dark);
         <span class="readout-val temp-large" id="tempBig">0.0</span><span class="readout-unit temp-unit">&deg;C</span>
       </div>
       <div class="setpoint-row">Target Setpoint: <span class="setpoint-val" id="setpointBig">0.0</span>&deg;C</div>
+      <div class="setpoint-row">ADC <span class="setpoint-val" id="adcVal">-</span> &middot; <span class="setpoint-val" id="resVal">-</span></div>
+      <div class="setpoint-row">30 s stability: <span class="setpoint-val" id="spanVal">Collecting</span></div>
     </div>
 
     <div class="card-divider"></div>
@@ -613,6 +615,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--navy-dark);
 </main>
 
 <script>
+// The firmware refuses machine commands without this header; other sites cannot add it.
+const CMD = { 'X-Mountoya': '1' };
+
 // Helper for button micro-feedback
 function flashButton(btn, success = true) {
   if (!btn) return;
@@ -650,7 +655,7 @@ function stopAll() {
   btn.innerText = 'STOPPING...';
   status.className = 'stop-status';
   status.innerText = 'Waiting for the device to acknowledge Stop All...';
-  fetch('/stopall', { method: 'POST', signal: controller.signal })
+  fetch('/stopall', { method: 'POST', headers: CMD, signal: controller.signal })
     .then(r => {
       if (!r.ok) throw new Error('Stop failed');
       status.innerText = 'Stop All acknowledged by the device.';
@@ -672,17 +677,33 @@ let heaterRunningState = false;
 let stepperRunningState = false;
 let cutterRunningState = false;
 
+// Status polling redraws the buttons and fault banner every 500 ms, so a refused
+// or unanswered command is reported in the top-bar status line instead.
+let lastCommandError = '';
+function sendCommand(url) {
+  const status = document.getElementById('stopStatusText');
+  const show = text => {
+    if (!text && status.innerText !== lastCommandError) return; // Leave Stop All's own message alone.
+    lastCommandError = text;
+    status.className = 'stop-status' + (text ? ' warn' : '');
+    status.innerText = text;
+  };
+  return fetch(url, { headers: CMD })
+    .then(r => r.ok ? show('') : r.text().then(t => show(t || 'The device refused the command.')))
+    .catch(() => show('No response from the device. The command may not have run.'));
+}
+
 function toggleStep1() {
-  fetch('/step1?state=' + (currentStepState === 1 && heaterRunningState ? 'off' : 'on'));
+  sendCommand('/step1?state=' + (currentStepState === 1 && heaterRunningState ? 'off' : 'on'));
 }
 function toggleStep2() {
-  fetch('/step2?state=' + (currentStepState === 2 && heaterRunningState ? 'off' : 'on'));
+  sendCommand('/step2?state=' + (currentStepState === 2 && heaterRunningState ? 'off' : 'on'));
 }
 function toggleStep3() {
-  fetch('/step3?state=' + (stepperRunningState ? 'off' : 'on'));
+  sendCommand('/step3?state=' + (stepperRunningState ? 'off' : 'on'));
 }
 function toggleCutter() {
-  fetch('/stepper2?state=' + (cutterRunningState ? 'off' : 'on'));
+  sendCommand('/stepper2?state=' + (cutterRunningState ? 'off' : 'on'));
 }
 
 function markInputEdited(input) {
@@ -707,7 +728,7 @@ function applyInput(inputId, endpoint, btn) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   btn.disabled = true;
-  fetch(endpoint + '?value=' + encodeURIComponent(v), { signal: controller.signal })
+  fetch(endpoint + '?value=' + encodeURIComponent(v), { headers: CMD, signal: controller.signal })
     .then(r => {
       if (!r.ok) throw new Error('Save failed');
       if (input.dataset.editVersion === editVersion) {
@@ -739,7 +760,7 @@ const FAULT_CAUSES = {
 };
 
 function resetFault() {
-  fetch('/resetfault');
+  sendCommand('/resetfault');
 }
 
 function setTile(tile, val, on, onText) {
@@ -790,6 +811,12 @@ function pollStatus() {
       // Hot end
       document.getElementById("tempBig").innerText = (data.temp <= -50) ? "ERR" : data.temp.toFixed(1);
       document.getElementById("setpointBig").innerText = data.setpoint.toFixed(1);
+      document.getElementById("adcVal").innerText = Number.isFinite(data.adc) ? data.adc.toFixed(1) : "-";
+      document.getElementById("resVal").innerText = Number.isFinite(data.res) ? Math.round(data.res) + " Ω" : "out of range";
+      // Same 0.5 °C threshold as the calibration dashboard.
+      document.getElementById("spanVal").innerText = !Number.isFinite(data.span) ? "Collecting"
+        : data.span <= 0.5 ? "Stable ±" + (data.span / 2).toFixed(2) + " °C"
+        : "Settling, " + data.span.toFixed(1) + " °C swing";
       let pct = Math.round((data.pwm / 255) * 100);
       document.getElementById("pwmPct").innerText = pct;
       document.getElementById("pwmRaw").innerText = data.pwm;
@@ -976,14 +1003,14 @@ function pollWifi() {
 function scanWifi() {
   wifiBusy = true;
   setWifiMsg('Starting scan…');
-  fetch('/wifi/scan', { method: 'POST' }).finally(() => { wifiPollTimer = setTimeout(pollWifi, 500); });
+  fetch('/wifi/scan', { method: 'POST', headers: CMD }).finally(() => { wifiPollTimer = setTimeout(pollWifi, 500); });
 }
 
 function connectWifi(btn) {
   const ssid = document.getElementById('wifiSsid').value;
   const password = document.getElementById('wifiPass').value;
   if (!ssid) { setWifiMsg('Pick a network or type its name.', 'warn'); return; }
-  fetch('/wifi/connect', { method: 'POST', body: new URLSearchParams({ ssid, password }) })
+  fetch('/wifi/connect', { method: 'POST', headers: CMD, body: new URLSearchParams({ ssid, password }) })
     .then(r => {
       if (!r.ok) return r.text().then(t => Promise.reject(new Error(t)));
       flashButton(btn, true);

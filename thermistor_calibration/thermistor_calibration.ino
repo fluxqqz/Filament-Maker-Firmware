@@ -9,7 +9,17 @@
 #include <ESPmDNS.h>
 #include <WebServer.h>
 #include <Preferences.h>
+#include <ElegantOTA.h>
 #include "calibration_dashboard.h"
+
+// Optional hardcoded LAN Wi-Fi: copy ../secrets.h here (git-ignored). It wins over the saved network.
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef WIFI_STA_SSID
+#define WIFI_STA_SSID ""
+#define WIFI_STA_PASSWORD ""
+#endif
 
 // ---- Keep in sync with filament_maker.ino ----
 const int THERM_PIN = 2;
@@ -141,6 +151,10 @@ void setup() {
   }
   saved.ssid[32] = '\0';
   saved.password[64] = '\0';
+  if (WIFI_STA_SSID[0]) {
+    snprintf(saved.ssid, sizeof(saved.ssid), "%s", WIFI_STA_SSID);
+    snprintf(saved.password, sizeof(saved.password), "%s", WIFI_STA_PASSWORD);
+  }
   if (saved.ssid[0]) {
     WiFi.begin(saved.ssid, saved.password);
     Serial.printf("Connecting to LAN Wi-Fi: %s\n", saved.ssid);
@@ -151,6 +165,18 @@ void setup() {
   server.on("/status", handleStatus);
   server.on("/heater", handleHeater);
   server.on("/reset", HTTP_POST, handleReset);
+
+  // The upload runs inside handleClient(), so loop()'s watchdog and overtemp checks stop:
+  // lock the heater off for the whole update. On failure the fault stays until Reset fault.
+  ElegantOTA.onStart([]() {
+    fault = "OTA UPDATE IN PROGRESS";
+    heaterPwm = 0;
+    applyHeater();
+  });
+  ElegantOTA.onEnd([](bool success) {
+    if (!success) fault = "OTA UPDATE FAILED";
+  });
+  ElegantOTA.begin(&server); // Firmware upload page at /update
   server.begin();
 
   Serial.printf("Calibration AP: %s / %s -> http://%s\n", AP_SSID, AP_PASS, WiFi.softAPIP().toString().c_str());
@@ -159,6 +185,7 @@ void setup() {
 
 void loop() {
   server.handleClient();
+  ElegantOTA.loop(); // Reboots after a successful upload
 
   static unsigned long lastSample = 0, lastPrint = 0;
   unsigned long now = millis();

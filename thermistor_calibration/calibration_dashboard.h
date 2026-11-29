@@ -80,7 +80,7 @@ ol { padding-left: 20px; font-size: 14px; line-height: 1.6; }
 
 <div class="main">
   <h1>Thermistor Calibration</h1>
-  <p class="sub">Hold the hot end at a steady temperature, enter what a reference thermometer reads, capture. Repeat across the working range.</p>
+  <p class="sub">Hold the hot end at a steady temperature, enter what a reference thermometer reads, capture. Repeat across the working range. <a href="/update" style="color:inherit">Firmware update</a></p>
 
   <div class="fault" id="faultBox">
     <div><b id="faultText">FAULT</b><div style="font-size:12px;opacity:.85">Heater is locked off.</div></div>

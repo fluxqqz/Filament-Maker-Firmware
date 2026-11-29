@@ -16,8 +16,8 @@ the fitted constants also correct for ESP32 ADC error and the series resistor's 
 1. Open this folder in Arduino IDE, select **ESP32S3 Dev Module**, and upload
    (or `arduino-cli compile --fqbn esp32:esp32:esp32s3 .` then upload).
 2. Open the dashboard:
-   - on the LAN at `http://filament-calibrate.local` (it reuses the Wi-Fi credentials the
-     main firmware saved), or
+   - on the LAN at `http://filament-calibrate.local`. It joins the network in a `secrets.h`
+     next to this sketch (copy `../secrets.h`; git-ignored), else the one the main firmware saved, or
    - join the Wi-Fi `Filament-Calibrate` (password `calibrate`) and open `http://192.168.4.1`.
    The serial monitor (115200) also prints the addresses and a reading every second.
 3. **Cold point:** with the heater off and the block at room temperature, wait for
@@ -28,6 +28,14 @@ the fitted constants also correct for ESP32 ADC error and the series resistor's 
    fit both constants. With fewer points, only R25 is fitted and beta stays at 3950.
 5. Check the **Error after** column, then copy the two lines from **Result** into the
    thermistor section of `../filament_maker.ino`, and flash the main firmware again.
+
+## Over-the-air updates
+
+Both sketches serve ElegantOTA at `/update`, so after the first USB flash you can swap
+between them without a cable. In Arduino IDE use **Sketch > Export Compiled Binary**, then
+upload the `.bin` at `http://filament-calibrate.local/update` (or `http://filament-maker.local/update`
+from the main firmware). The dashboard links to it. During an upload the heater is locked off;
+the board reboots when it finishes. If an upload fails, the heater stays locked until **Reset fault**.
 
 Points are saved in the browser, so a page reload keeps them. Use the same browser
 for the whole session.

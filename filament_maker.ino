@@ -69,6 +69,8 @@ SemaphoreHandle_t stateMutex = NULL;
 #define UNLOCK_STATE() xSemaphoreGive(stateMutex)
 
 float currentTemp = 0;
+float currentAdc = 0;   // Filtered thermistor ADC (0-4095)
+float tempSpan = -1;    // Peak-to-peak C over the last STABILITY_WINDOW_S, -1 while collecting
 float setpoint = 210.0;
 float rpm = 15.0; // Output wheel RPM
 int pwmOutput = 0;
@@ -102,6 +104,9 @@ float lastTemp = 0;
 bool pidResetRequested = true;
 // Filter state is accessed only by TaskThermal.
 float adcFiltered = 0;
+const int STABILITY_WINDOW_S = 30;
+float stabilitySamples[STABILITY_WINDOW_S]; // 1 s temperature samples, TaskThermal only
+int stabilityCount = 0, stabilityNext = 0;
 
 // ================= WIFI + OTA + WEB SERVER =================
 WebServer server(80);
@@ -109,8 +114,36 @@ WebServer server(80);
 const char* ap_ssid = "Filament-Maker-AP";
 const char* ap_pass = WIFI_AP_PASSWORD;
 
+#if !defined(WEB_USERNAME) || !defined(WEB_PASSWORD)
+#error "Add WEB_USERNAME and WEB_PASSWORD to secrets.h (see secrets.example.h)"
+#endif
+
+// Pages a browser may load without the command header: the dashboard, its status reads
+// and ElegantOTA (/update, /ota/*), whose own page cannot add the header.
+bool webReadOnlyPath(const String& uri) {
+  return uri == "/" || uri == "/status" || uri == "/wifi" || uri == "/update" || uri.startsWith("/ota/");
+}
+
+// Runs before every route, OTA included. The login stops anyone without the password.
+// A browser reuses a cached login even for requests another site starts, so those are
+// refused too: a cross-origin Origin header is rejected, and machine commands must carry
+// X-Mountoya, which another site cannot add without a CORS preflight this server never answers.
+bool webRequestAllowed() {
+  if (!server.authenticate(WEB_USERNAME, WEB_PASSWORD)) {
+    server.requestAuthentication(BASIC_AUTH, "Mountoya");
+    return false;
+  }
+  String origin = server.header("Origin");
+  if ((origin.length() && origin != "http://" + server.hostHeader()) ||
+      (!webReadOnlyPath(server.uri()) && server.header("X-Mountoya") != "1")) {
+    server.send(403, "text/plain", "Refused: send commands from the dashboard page");
+    return false;
+  }
+  return true;
+}
+
 // LAN / Station Wi-Fi credentials
-const char* mdns_hostname = "filament-maker-old";
+const char* mdns_hostname = "filament-maker";
 
 struct WifiCredentials {
   char ssid[33] = {};
@@ -245,6 +278,22 @@ int readADC() {
   return sum / 10;
 }
 
+bool adcInRange(float adc) { return adc > 15 && adc < 4080; }
+float thermistorOhms(float adc) { return SERIES_RESISTOR * adc / (4095.0 - adc); }
+
+// Feed one sample per second. Returns the temperature span over the last
+// STABILITY_WINDOW_S seconds, or -1 until the window is full. A sensor error restarts it.
+float pushStabilitySample(float temp) {
+  if (temp <= -50) { stabilityCount = 0; stabilityNext = 0; return -1; }
+  stabilitySamples[stabilityNext] = temp;
+  stabilityNext = (stabilityNext + 1) % STABILITY_WINDOW_S;
+  if (stabilityCount < STABILITY_WINDOW_S) stabilityCount++;
+  if (stabilityCount < STABILITY_WINDOW_S) return -1;
+  float lo = stabilitySamples[0], hi = lo;
+  for (float s : stabilitySamples) { lo = fmin(lo, s); hi = fmax(hi, s); }
+  return hi - lo;
+}
+
 float readTempC() {
   int adc = readADC();
 
@@ -253,10 +302,10 @@ float readTempC() {
 
   adcFiltered = 0.8 * adcFiltered + 0.2 * adc;
 
-  if (adcFiltered <= 15 || adcFiltered >= 4080)
+  if (!adcInRange(adcFiltered))
     return -100;
 
-  float resistance = SERIES_RESISTOR * adcFiltered / (4095.0 - adcFiltered);
+  float resistance = thermistorOhms(adcFiltered);
   float tempK = 1.0 / (log(resistance / NOMINAL_RESISTANCE) / BETA_COEFFICIENT + 1.0 / (NOMINAL_TEMPERATURE + 273.15));
 
   return tempK - 273.15;
@@ -368,15 +417,17 @@ bool resetFault() {
 // =====================================================
 // PROCESS STEP HELPERS (Thread-safe)
 // =====================================================
-void startStep1() {
+// Returns false when a thermal fault blocks the start.
+bool startStep1() {
   LOCK_STATE();
-  if (thermalFault) { UNLOCK_STATE(); return; }
+  if (thermalFault) { UNLOCK_STATE(); return false; }
   currentStep = 1;
   setpoint = step1Setpoint;
   setHeaterEnabledLocked(true);
   UNLOCK_STATE();
 
   lcdForce();
+  return true;
 }
 
 void stopStep1() {
@@ -388,9 +439,9 @@ void stopStep1() {
   lcdForce();
 }
 
-void startStep2() {
+bool startStep2() {
   LOCK_STATE();
-  if (thermalFault) { UNLOCK_STATE(); return; }
+  if (thermalFault) { UNLOCK_STATE(); return false; }
   currentStep = 2;
   setpoint = step2Setpoint;
   setHeaterEnabledLocked(true);
@@ -398,6 +449,7 @@ void startStep2() {
   UNLOCK_STATE();
 
   lcdForce();
+  return true;
 }
 
 void stopStep2() {
@@ -1049,6 +1101,8 @@ void pollButton() {
 String buildStatus() {
   LOCK_STATE();
   float t = currentTemp;
+  float adc = currentAdc;
+  float span = tempSpan;
   float sp = setpoint;
   float r = rpm;
   int pwm = pwmOutput;
@@ -1067,6 +1121,9 @@ String buildStatus() {
 
   String json = "{";
   json += "\"temp\":" + String(t, 1) + ",";
+  json += "\"adc\":" + String(adc, 1) + ",";
+  json += "\"res\":" + (adcInRange(adc) ? String(thermistorOhms(adc), 0) : String("null")) + ",";
+  json += "\"span\":" + (span >= 0 ? String(span, 2) : String("null")) + ",";
   json += "\"setpoint\":" + String(sp, 1) + ",";
   json += "\"rpm\":" + String(r, 1) + ",";
   json += "\"pwm\":" + String(pwm) + ",";
@@ -1287,9 +1344,15 @@ void taskThermal(void* pvParameters) {
     lastCycle = now;
 
     float temp = readTempC();
+    static int stabilityTick = 0;
+    bool stabilityDue = ++stabilityTick >= 10; // 10 x 100 ms
+    if (stabilityDue) stabilityTick = 0;
+    float span = stabilityDue ? pushStabilitySample(temp) : 0;
 
     LOCK_STATE();
     currentTemp = temp;
+    currentAdc = adcFiltered;
+    if (stabilityDue) tempSpan = span;
     updateMotorRuntimeLocked(millis());
     float sp = setpoint;
     bool heater = heaterEnabled;
@@ -1418,6 +1481,8 @@ void taskThermal(void* pvParameters) {
     if (verb) {
       float err = sp - temp;
       Serial.print("Temp:"); Serial.print(temp, 1);
+      Serial.print(" | ADC:"); Serial.print(adcFiltered, 1);
+      Serial.print(" | Span30s:"); Serial.print(tempSpan, 2); // Only this task writes tempSpan
       Serial.print(" | Set:"); Serial.print(sp, 1);
       Serial.print(" | Step:"); Serial.print(step);
       Serial.print(" | PWM:"); Serial.print(outPwm);
@@ -1554,7 +1619,11 @@ void setup() {
   }
 
   // Web routes
-  server.on("/", []() { server.send(200, "text/html", webpage); });
+  static const char STAGE_FAULT_MSG[] = "Cannot start heating: safety fault active. Reset the fault first.";
+  static const char* WEB_HEADERS[] = {"Origin", "X-Mountoya"};
+  server.collectHeaders(WEB_HEADERS, 2);
+  server.addMiddleware([](WebServer&, Middleware::Callback next) { return webRequestAllowed() ? next() : true; });
+  server.on("/",[]() { server.send(200, "text/html", webpage); });
   server.on("/status", []() { server.send(200, "application/json", buildStatus()); });
   server.on("/wifi", HTTP_GET, []() { server.send(200, "application/json", buildWifiStatus()); });
   server.on("/wifi/scan", HTTP_POST, []() {
@@ -1605,11 +1674,13 @@ void setup() {
     server.send(200, "text/plain", "OK");
   });
   server.on("/step1", []() {
-    if (server.arg("state") == "on") startStep1(); else stopStep1();
+    if (server.arg("state") != "on") stopStep1();
+    else if (!startStep1()) { server.send(400, "text/plain", STAGE_FAULT_MSG); return; }
     server.send(200, "text/plain", "OK");
   });
   server.on("/step2", []() {
-    if (server.arg("state") == "on") startStep2(); else stopStep2();
+    if (server.arg("state") != "on") stopStep2();
+    else if (!startStep2()) { server.send(400, "text/plain", STAGE_FAULT_MSG); return; }
     server.send(200, "text/plain", "OK");
   });
   server.on("/step3", []() {

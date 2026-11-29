@@ -85,7 +85,7 @@ window.fetch = function (url, opts = {}) {
       const v = Number(u.searchParams.get("value"));
       return Number.isFinite(v) && v >= min && v <= max ? v : null;
     };
-    let ok = true;
+    let ok = true, msg = "Invalid value";
     switch (u.pathname) {
       case "/wifi":
         resolve({ ok: true, json: () => Promise.resolve(simWifi) });
@@ -114,14 +114,15 @@ window.fetch = function (url, opts = {}) {
       case "/step1":
       case "/step2": {
         const n = u.pathname === "/step1" ? 1 : 2;
-        if (on && !sim.fault) Object.assign(sim, { step: n, heater: true, setpoint: n === 1 ? sim.step1sp : sim.step2sp });
-        else if (!on) { if (sim.step === n) sim.step = 0; sim.heater = false; }
+        if (!on) { if (sim.step === n) sim.step = 0; sim.heater = false; }
+        else if (sim.fault) { ok = false; msg = "Cannot start heating: safety fault active. Reset the fault first."; }
+        else Object.assign(sim, { step: n, heater: true, setpoint: n === 1 ? sim.step1sp : sim.step2sp });
         break;
       }
       case "/step3":
       case "/stepper": sim.stepper = on; break;          // Puller never changes the heating stage.
       case "/stepper2": sim.stepper2 = on && !sim.fault; break;
-      case "/heater": ok = !sim.fault; if (ok) sim.heater = on; break;
+      case "/heater": ok = !sim.fault; msg = "Thermal Fault Active"; if (ok) sim.heater = on; break;
       case "/stopall":
         Object.assign(sim, { heater: false, stepper: false, stepper2: false, step: 0, pwm: 0 });
         break;
@@ -148,7 +149,7 @@ window.fetch = function (url, opts = {}) {
         Object.assign(sim, { fault: false, faultMsg: "" });
         break;
     }
-    setTimeout(() => resolve({ ok, status: ok ? 200 : 400 }), 60);
+    setTimeout(() => resolve({ ok, status: ok ? 200 : 400, text: () => Promise.resolve(ok ? "OK" : msg) }), 60);
   });
 };
 `;
