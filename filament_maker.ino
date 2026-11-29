@@ -29,9 +29,11 @@ Preferences prefs;
 const int THERM_PIN = 2;
 
 const float SERIES_RESISTOR = 10000.0;
-const float NOMINAL_RESISTANCE = 100000.0;
+// Fitted 2026-11-29 from 17 reference points, 76-171 C real (RMS 1.2 C, max 2.9 C).
+// Datasheet: 100k / 3950. Above ~171 C this is extrapolated.
+const float NOMINAL_RESISTANCE = 79150.0;
 const float NOMINAL_TEMPERATURE = 25.0;
-const float BETA_COEFFICIENT = 3950.0;
+const float BETA_COEFFICIENT = 5039.0;
 const float MIN_SAFE_TEMP = 0.0;     // Below this = disconnected or open circuit
 const float MAX_SAFE_TEMP = 280.0;   // Above this = overtemperature hazard
 const float MAX_SETPOINT = 260.0;    // Maximum user-configurable setpoint
