@@ -11,10 +11,9 @@ de Brabander. Use the core and libraries already installed in your Arduino
 sketchbook. The source requires two CPU cores; select the actual board and wiring
 before uploading.
 
-1. Copy `secrets.example.h` to `secrets.h` and set `WEB_USERNAME` /
-   `WEB_PASSWORD` (the dashboard and OTA login) and the device's hotspot
-   password; it can also hold initial router credentials. `secrets.h` is ignored
-   by Git. Router Wi-Fi can also be configured from the LCD after flashing, and
+1. Optionally copy `secrets.example.h` to `secrets.h` to set the device's
+   hotspot password and initial router credentials. `secrets.h` is ignored by
+   Git. Router Wi-Fi can also be configured from the LCD after flashing, and
    saved LCD settings take precedence over these initial credentials.
 2. Open `filament_maker.ino` in Arduino IDE and select **ESP32S3 Dev Module**.
    With Arduino CLI on PATH, the equivalent build is:
@@ -51,12 +50,11 @@ sketch in [`thermistor_calibration/`](thermistor_calibration/README.md).
 
 - Open `http://filament-maker.local` on the LAN, or join `Filament-Maker-AP`
   and open `http://192.168.1.1`.
-- The browser asks for the `WEB_USERNAME` / `WEB_PASSWORD` login on every page,
-  including OTA at `/update`. Machine and Wi-Fi commands are also refused unless
-  they carry the dashboard's `X-Mountoya: 1` header and come from the device's
-  own origin, so another website open in the same browser cannot drive the
-  machine with the cached login. The login travels over plain HTTP: keep the
-  device on a trusted network.
+- There is no login: anyone on the same network or hotspot can open the
+  dashboard and upload firmware at `/update`. Keep the device on a trusted
+  network. Machine and Wi-Fi commands are refused unless they carry the
+  dashboard's `X-Mountoya: 1` header and come from the device's own origin, so
+  another website open in a browser on the LAN cannot drive the machine.
 - Setpoints use **0–180°C** and output-wheel speed uses **0.1–60 RPM** through
   the web and serial interfaces. Invalid web/serial numeric commands
   are rejected; invalid saved settings fall back to defaults at startup.

@@ -118,25 +118,17 @@ WebServer server(80);
 const char* ap_ssid = "Filament-Maker-AP";
 const char* ap_pass = WIFI_AP_PASSWORD;
 
-#if !defined(WEB_USERNAME) || !defined(WEB_PASSWORD)
-#error "Add WEB_USERNAME and WEB_PASSWORD to secrets.h (see secrets.example.h)"
-#endif
-
 // Pages a browser may load without the command header: the dashboard, its status reads
 // and ElegantOTA (/update, /ota/*), whose own page cannot add the header.
 bool webReadOnlyPath(const String& uri) {
   return uri == "/" || uri == "/status" || uri == "/wifi" || uri == "/update" || uri.startsWith("/ota/");
 }
 
-// Runs before every route, OTA included. The login stops anyone without the password.
-// A browser reuses a cached login even for requests another site starts, so those are
-// refused too: a cross-origin Origin header is rejected, and machine commands must carry
-// X-Mountoya, which another site cannot add without a CORS preflight this server never answers.
+// Runs before every route, OTA included. There is no login, so this only stops other
+// websites open in a browser on the LAN: a cross-origin Origin header is rejected, and machine
+// commands must carry X-Mountoya, which another site cannot add without a CORS preflight
+// this server never answers.
 bool webRequestAllowed() {
-  if (!server.authenticate(WEB_USERNAME, WEB_PASSWORD)) {
-    server.requestAuthentication(BASIC_AUTH, "Mountoya");
-    return false;
-  }
   String origin = server.header("Origin");
   if ((origin.length() && origin != "http://" + server.hostHeader()) ||
       (!webReadOnlyPath(server.uri()) && server.header("X-Mountoya") != "1")) {

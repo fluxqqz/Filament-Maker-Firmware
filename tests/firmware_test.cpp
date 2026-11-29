@@ -608,7 +608,7 @@ void testEncoderOneMovePerClick() {
   uiMode = UI_STATUS;
 }
 
-void testWebLoginAndCommandGuard() {
+void testWebCommandGuard() {
   auto reaches = [](const char* uri) {
     server.requestUri = uri;
     server.responseCode = 0;
@@ -617,15 +617,8 @@ void testWebLoginAndCommandGuard() {
     return reached;
   };
   server.headers.clear();
-  server.loginUser = server.loginPass = "";
-  assert(!reaches("/") && server.responseCode == 401);
-  assert(!reaches("/update") && server.responseCode == 401); // OTA needs the login too.
-  server.loginUser = WEB_USERNAME;
-  server.loginPass = "wrong";
-  assert(!reaches("/status") && server.responseCode == 401);
-  server.loginPass = WEB_PASSWORD;
   assert(reaches("/") && reaches("/status") && reaches("/wifi") && reaches("/update") && reaches("/ota/upload"));
-  // A link or <img> from another site reuses the cached login but cannot add the header.
+  // A link or <img> from another site cannot add the header.
   assert(!reaches("/step1") && server.responseCode == 403);
   assert(!reaches("/wifi/connect") && server.responseCode == 403);
   server.headers["X-Mountoya"] = "1";
@@ -636,7 +629,6 @@ void testWebLoginAndCommandGuard() {
   server.headers["Origin"] = "http://filament-maker.local";
   assert(reaches("/ota/upload") && reaches("/step1"));
   server.headers.clear();
-  server.loginUser = server.loginPass = "";
 
   // A refused stage start says why instead of answering OK.
   thermalFault = true;
@@ -651,7 +643,7 @@ void testWebLoginAndCommandGuard() {
 
 int main() {
   setup();
-  testWebLoginAndCommandGuard();
+  testWebCommandGuard();
   testRuntimeAndStatus();
   testMainScreenWifi();
   testControlMenuScrollingAndActions();
@@ -666,5 +658,5 @@ int main() {
   testEncoderOneMovePerClick();
   testStage2AutoPull();
   testThermistorReadout();
-  std::cout << "Firmware checks passed: runtime, LCD, live Wi-Fi/SSID scrolling, scrolling menu, inactivity, password editor, scan, connect, persistence, cancel, web Wi-Fi, faults, stops, stepper 2, runaway watchdog, encoder, stage 2 auto-pull, thermistor readout, web login\n";
+  std::cout << "Firmware checks passed: runtime, LCD, live Wi-Fi/SSID scrolling, scrolling menu, inactivity, password editor, scan, connect, persistence, cancel, web Wi-Fi, faults, stops, stepper 2, runaway watchdog, encoder, stage 2 auto-pull, thermistor readout, web command guard\n";
 }

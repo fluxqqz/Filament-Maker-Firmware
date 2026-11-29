@@ -63,9 +63,6 @@ public:
 #define WIFI_STA_SSID ""
 #define WIFI_STA_PASSWORD ""
 #define WIFI_AP_PASSWORD "test-ap-only"
-#define WEB_USERNAME "admin"
-#define WEB_PASSWORD "test-web-only"
-#define BASIC_AUTH 0
 #define constrain(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
 uint32_t fakeMillis = 0;
@@ -225,12 +222,10 @@ struct WebServer {
   void send(int code, const char*, const String& body) { assert(lockDepth == 0); responseCode = code; responseBody = body; }
   void begin() {}
   void handleClient() {}
-  // Request seen by webRequestAllowed(): login, headers, path and Host.
-  std::string loginUser, loginPass, requestUri = "/", requestHost = "filament-maker.local";
+  // Request seen by webRequestAllowed(): headers, path and Host.
+  std::string requestUri = "/", requestHost = "filament-maker.local";
   std::map<std::string, String> headers;
   std::function<bool(WebServer&, std::function<bool()>)> middleware;
-  bool authenticate(const char* user, const char* pass) { return loginUser == user && loginPass == pass; }
-  void requestAuthentication(int, const char*) { responseCode = 401; }
   void collectHeaders(const char**, size_t) {}
   template<class F> void addMiddleware(F fn) { middleware = fn; }
   String header(const char* name) { return headers[name]; }
