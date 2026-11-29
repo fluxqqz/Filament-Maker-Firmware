@@ -467,8 +467,6 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--navy-dark);
         <span class="readout-val temp-large" id="tempBig">0.0</span><span class="readout-unit temp-unit">&deg;C</span>
       </div>
       <div class="setpoint-row">Target Setpoint: <span class="setpoint-val" id="setpointBig">0.0</span>&deg;C</div>
-      <div class="setpoint-row">ADC <span class="setpoint-val" id="adcVal">-</span> &middot; <span class="setpoint-val" id="resVal">-</span></div>
-      <div class="setpoint-row">30 s stability: <span class="setpoint-val" id="spanVal">Collecting</span></div>
     </div>
 
     <div class="card-divider"></div>
@@ -811,12 +809,6 @@ function pollStatus() {
       // Hot end
       document.getElementById("tempBig").innerText = (data.temp <= -50) ? "ERR" : data.temp.toFixed(1);
       document.getElementById("setpointBig").innerText = data.setpoint.toFixed(1);
-      document.getElementById("adcVal").innerText = Number.isFinite(data.adc) ? data.adc.toFixed(1) : "-";
-      document.getElementById("resVal").innerText = Number.isFinite(data.res) ? Math.round(data.res) + " Ω" : "out of range";
-      // Same 0.5 °C threshold as the calibration dashboard.
-      document.getElementById("spanVal").innerText = !Number.isFinite(data.span) ? "Collecting"
-        : data.span <= 0.5 ? "Stable ±" + (data.span / 2).toFixed(2) + " °C"
-        : "Settling, " + data.span.toFixed(1) + " °C swing";
       let pct = Math.round((data.pwm / 255) * 100);
       document.getElementById("pwmPct").innerText = pct;
       document.getElementById("pwmRaw").innerText = data.pwm;
