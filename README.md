@@ -57,7 +57,7 @@ sketch in [`thermistor_calibration/`](thermistor_calibration/README.md).
   own origin, so another website open in the same browser cannot drive the
   machine with the cached login. The login travels over plain HTTP: keep the
   device on a trusted network.
-- Setpoints use **0–260°C** and output-wheel speed uses **0.1–60 RPM** through
+- Setpoints use **0–180°C** and output-wheel speed uses **0.1–60 RPM** through
   the web and serial interfaces. Invalid web/serial numeric commands
   are rejected; invalid saved settings fall back to defaults at startup.
 - The dashboard follows the material path: **Cutter** (stepper 2) → **Hot end**

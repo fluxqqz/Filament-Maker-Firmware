@@ -141,7 +141,7 @@ describe('Dashboard Web UI & Polling Regression Suite', () => {
     testCall(() => env.ctx.toggleCutter(), '/stepper2?state=off');
 
     env.els.step1SPInput.value = '165'; testCall(() => env.ctx.setStep1SP(env.els.step1ApplyBtn), '/step1setpoint?value=165');
-    env.els.step2SPInput.value = '215'; testCall(() => env.ctx.setStep2SP(env.els.step2ApplyBtn), '/step2setpoint?value=215');
+    env.els.step2SPInput.value = '175'; testCall(() => env.ctx.setStep2SP(env.els.step2ApplyBtn), '/step2setpoint?value=175');
     env.els.rpmInput.value = '25.5'; testCall(() => env.ctx.setRPM(env.els.rpmApplyBtn), '/rpm?value=25.5');
     testCall(() => env.ctx.resetFault(), '/resetfault');
   });
@@ -193,7 +193,7 @@ describe('Dashboard Web UI & Polling Regression Suite', () => {
     await env.flush();
     assert.equal(env.els.faultBanner.style.display, 'flex');
     assert.equal(env.els.faultText.innerText, 'OVERTEMP HAZARD');
-    assert.match(env.els.faultCause.innerText, /280/);
+    assert.match(env.els.faultCause.innerText, /200°C/);
 
     const withNum = setupEnv(url => url === '/status' ? Promise.resolve({ ok: true, json: async () => ({ ...STATUS, fault: true, faultMsg: 'OVERTEMP RUNAWAY', faultTemp: 226.2, faultSP: 210 }) }) : undefined);
     await withNum.flush();
@@ -322,7 +322,7 @@ describe('Dashboard Web UI & Polling Regression Suite', () => {
   it('Apply ignores older status responses, then resumes authoritative synchronization', async () => {
     for (const [id, btnId, fn, key, value] of [
       ['step1SPInput', 'step1ApplyBtn', 'setStep1SP', 'step1sp', 125],
-      ['step2SPInput', 'step2ApplyBtn', 'setStep2SP', 'step2sp', 225],
+      ['step2SPInput', 'step2ApplyBtn', 'setStep2SP', 'step2sp', 175],
       ['rpmInput', 'rpmApplyBtn', 'setRPM', 'rpm', 16.5]
     ]) {
       let resolvePoll, holdPoll = false, status = { ...STATUS };

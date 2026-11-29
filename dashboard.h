@@ -540,9 +540,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--navy-dark);
           <span class="stage-name">Stage 1</span>
           <span class="step-pill" id="step1Pill">OFF</span>
         </div>
-        <label class="label-sub" for="step1SPInput">Setpoint (0&ndash;260 &deg;C)</label>
+        <label class="label-sub" for="step1SPInput">Setpoint (0&ndash;180 &deg;C)</label>
         <div class="input-row">
-          <input type="number" min="0" max="260" step="1" class="text-input" id="step1SPInput" oninput="markInputEdited(this)">
+          <input type="number" min="0" max="180" step="1" class="text-input" id="step1SPInput" oninput="markInputEdited(this)">
           <button class="btn-apply" id="step1ApplyBtn" onclick="setStep1SP(this)">Apply</button>
         </div>
         <button class="btn-step-toggle" id="step1ToggleBtn" onclick="toggleStep1()">Start Stage 1</button>
@@ -553,9 +553,9 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--navy-dark);
           <span class="stage-name">Stage 2</span>
           <span class="step-pill" id="step2Pill">OFF</span>
         </div>
-        <label class="label-sub" for="step2SPInput">Setpoint (0&ndash;260 &deg;C)</label>
+        <label class="label-sub" for="step2SPInput">Setpoint (0&ndash;180 &deg;C)</label>
         <div class="input-row">
-          <input type="number" min="0" max="260" step="1" class="text-input" id="step2SPInput" oninput="markInputEdited(this)">
+          <input type="number" min="0" max="180" step="1" class="text-input" id="step2SPInput" oninput="markInputEdited(this)">
           <button class="btn-apply" id="step2ApplyBtn" onclick="setStep2SP(this)">Apply</button>
         </div>
         <button class="btn-step-toggle" id="step2ToggleBtn" onclick="toggleStep2()">Start Stage 2</button>
@@ -753,7 +753,7 @@ function setRPM2(btn) { applyInput('rpm2Input', '/rpm2', btn); }
 // Mirrors tripThermalFaultLocked() reasons in filament_maker.ino.
 const FAULT_CAUSES = {
   "SENSOR DISCONNECTED": "Thermistor read below 0°C or invalid: open circuit, loose connector or broken wire. Heater is off.",
-  "OVERTEMP HAZARD": "Temperature exceeded 280°C absolute limit: shorted thermistor, stuck MOSFET/driver or runaway. Heater is off.",
+  "OVERTEMP HAZARD": "Temperature exceeded 200°C absolute limit: shorted thermistor, stuck MOSFET/driver or runaway. Heater is off.",
   "OVERTEMP RUNAWAY": "Over 15°C above setpoint and not cooling for 10 s: driver stuck on or thermistor out of the block. Heater is off.",
   "HEATING FAILED": "Rose under 2°C in 40 s at high power: heater cartridge loose/dead, blown fuse/no 12V, or thermistor out of the block.",
   "INVALID PID OUTPUT": "PID produced a non-numeric output: check PID tuning values (Kp/Ki/Kd). Heater is off."

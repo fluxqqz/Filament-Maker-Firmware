@@ -126,7 +126,7 @@ void testControlMenuScrollingAndActions() {
   stopAll();
   onButtonShort();
   assert(uiMode == UI_MENU && MENU_COUNT == 7 && menuIndex == 0 && menuTop == 0);
-  const char* labels[] = {"Start S1 100C", "Start S2 200C", "Start CUTTER", "Start PULLER", "STOP ALL", "IP:192.168.1.1", "Wi-Fi Setup"};
+  const char* labels[] = {"Start S1 100C", "Start S2 180C", "Start CUTTER", "Start PULLER", "STOP ALL", "IP:192.168.1.1", "Wi-Fi Setup"};
   for (int i = 0; i < MENU_COUNT; ++i) assert(menuLabel(i) == labels[i]);
   int clears = lcd.clearCount;
   lcdRefresh(true);
@@ -156,7 +156,7 @@ void testControlMenuScrollingAndActions() {
   onButtonShort();
   assert(!heaterEnabled && currentStep == 0);
   onEncoderTurn(1); onButtonShort();
-  assert(heaterEnabled && currentStep == 2 && menuLabel(1) == "Stop S2 200C");
+  assert(heaterEnabled && currentStep == 2 && menuLabel(1) == "Stop S2 180C");
   onButtonShort();
   assert(!heaterEnabled);
   onEncoderTurn(1); onButtonShort();
@@ -513,15 +513,15 @@ void thermalCycleAt(float c) { // One 100 ms thermal-loop iteration with the blo
   try { taskThermal(nullptr); } catch (EndTask&) {}
 }
 
-// Stage 2 -> Stage 1 at 220 -> 180 C, then `seconds` of the block moving at `ratePerSec`.
+// Stage 2 -> Stage 1 at 160 -> 120 C, then `seconds` of the block moving at `ratePerSec`.
 void switchToLowerStage(float ratePerSec, int seconds) {
   stopAll();
   thermalFault = false;
-  step2Setpoint = 220; step1Setpoint = 180;
+  step2Setpoint = 160; step1Setpoint = 120;
   startStep2();
-  for (int i = 0; i < 5; ++i) thermalCycleAt(220);
+  for (int i = 0; i < 5; ++i) thermalCycleAt(160);
   startStep1();
-  float t = 220;
+  float t = 160;
   for (int i = 0; i < seconds * 10 && !thermalFault; ++i) {
     thermalCycleAt(t);
     t += ratePerSec * 0.1f;
@@ -537,8 +537,8 @@ void testRunawayWatchdog() {
   assert(thermalFault && faultReason == "OVERTEMP RUNAWAY" && !heaterEnabled);
   switchToLowerStage(0.2f, 12); // Rising over setpoint.
   assert(thermalFault && faultReason == "OVERTEMP RUNAWAY");
-  switchToLowerStage(-1.0f, 6); // Cools to 214 C, then stops falling.
-  for (int i = 0; i < 120 && !thermalFault; ++i) thermalCycleAt(214);
+  switchToLowerStage(-1.0f, 6); // Cools to 154 C, then stops falling.
+  for (int i = 0; i < 120 && !thermalFault; ++i) thermalCycleAt(154);
   assert(thermalFault && faultReason == "OVERTEMP RUNAWAY");
   stopAll();
   thermalFault = false;
@@ -548,21 +548,21 @@ void testRunawayWatchdog() {
 void testStage2AutoPull() {
   stopAll();
   thermalFault = false;
-  step1Setpoint = 100; step2Setpoint = 200;
+  step1Setpoint = 100; step2Setpoint = 170;
 
   startStep2();
   thermalCycleAt(150);
   assert(!motorRunning); // Still heating.
-  thermalCycleAt(198);
+  thermalCycleAt(168);
   assert(motorRunning && toneValues[STEP_PIN] > 0); // Within 4 C: puller starts once.
   stopStep3();
-  for (int i = 0; i < 3; ++i) thermalCycleAt(200);
+  for (int i = 0; i < 3; ++i) thermalCycleAt(170);
   assert(!motorRunning); // Stopped by the user: stays stopped.
 
   stopAll();
   startStep2();
   startStep3(); stopStep3(); // User took control before temperature was reached.
-  thermalCycleAt(200);
+  thermalCycleAt(170);
   assert(!motorRunning);
 
   stopAll();
@@ -573,7 +573,7 @@ void testStage2AutoPull() {
   stopAll();
   startStep2();
   stopStep2(); // Stage 2 cancelled before temperature.
-  thermalCycleAt(200);
+  thermalCycleAt(170);
   assert(!motorRunning);
   stopAll();
 }

@@ -35,9 +35,11 @@ const float NOMINAL_RESISTANCE = 79150.0;
 const float NOMINAL_TEMPERATURE = 25.0;
 const float BETA_COEFFICIENT = 5039.0;
 const float MIN_SAFE_TEMP = 0.0;     // Below this = disconnected or open circuit
-const float MAX_SAFE_TEMP = 280.0;   // Above this = overtemperature hazard
-const float MAX_SETPOINT = 260.0;    // Maximum user-configurable setpoint
+// dashboard.h repeats these two (setpoint inputs, OVERTEMP HAZARD text); dashboard.test.cjs checks the setpoint.
+const float MAX_SAFE_TEMP = 200.0;   // Above this = overtemperature hazard
+const float MAX_SETPOINT = 180.0;    // Maximum user-configurable setpoint
 const float MIN_SETPOINT = 0.0;
+const String SETPOINT_RANGE_MSG = String("Invalid setpoint: expected ") + String(MIN_SETPOINT, 0) + "-" + String(MAX_SETPOINT, 0) + " C";
 const float MIN_RPM = 0.1;
 const float MAX_RPM = 60.0;
 
@@ -364,7 +366,7 @@ bool parseNumber(const String& text, float minimum, float maximum, float& value)
 }
 
 float boundedSetting(float value, float minimum, float maximum, float fallback) {
-  return isfinite(value) && value >= minimum && value <= maximum ? value : fallback;
+  return isfinite(value) && value >= minimum && value <= maximum ? value : constrain(fallback, minimum, maximum);
 }
 
 // Caller holds stateMutex, including the fault check and physical shutoff.
@@ -1200,7 +1202,7 @@ void handleSerial() {
   if (cmd.startsWith("T")) {
     float sp;
     if (!parseNumber(cmd.substring(1), MIN_SETPOINT, MAX_SETPOINT, sp)) {
-      Serial.println("Invalid setpoint: expected 0-260 C");
+      Serial.println(SETPOINT_RANGE_MSG);
       return;
     }
     LOCK_STATE();
@@ -1692,7 +1694,7 @@ void setup() {
   server.on("/step1setpoint", []() {
     float val;
     if (!parseNumber(server.arg("value"), MIN_SETPOINT, MAX_SETPOINT, val)) {
-      server.send(400, "text/plain", "Invalid setpoint: expected 0-260 C");
+      server.send(400, "text/plain", SETPOINT_RANGE_MSG);
       return;
     }
     LOCK_STATE();
@@ -1707,7 +1709,7 @@ void setup() {
   server.on("/step2setpoint", []() {
     float val;
     if (!parseNumber(server.arg("value"), MIN_SETPOINT, MAX_SETPOINT, val)) {
-      server.send(400, "text/plain", "Invalid setpoint: expected 0-260 C");
+      server.send(400, "text/plain", SETPOINT_RANGE_MSG);
       return;
     }
     LOCK_STATE();
